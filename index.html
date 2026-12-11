@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1F3864">
+<title>Case Manager</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--navy:#1F3864;--accent:#2563EB;--bg:#F4F6FA;--card:#fff;--text:#1B2433;--muted:#5F6B7A;--line:#DDE3EC;
+--red:#B42318;--redbg:#FDECEA;--amber:#8A5A00;--amberbg:#FFF4D6;--green:#176B3A;--greenbg:#E7F6EC}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{position:sticky;top:0;z-index:5;background:var(--navy);color:#fff;padding:12px 16px calc(10px) 16px;padding-top:calc(12px + env(safe-area-inset-top))}
+header h1{margin:0;font-size:18px;font-weight:600}
+header .sub{font-size:13px;opacity:.85;margin-top:2px}
+header .stale{color:#FFD27A}
+main{padding:12px 12px calc(84px + env(safe-area-inset-bottom))}
+.screen{display:none}.screen.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;text-align:left;font:inherit;color:inherit;width:100%}
+.stat .n{font-size:28px;font-weight:700;line-height:1.1}
+.stat .l{font-size:13px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.02em}
+.stat.click{cursor:pointer}
+h2{font-size:15px;margin:18px 4px 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}
+label.f{display:block;font-size:13px;color:var(--muted);font-weight:600;margin:10px 0 4px}
+input[type=text],input[type=password],input[type=tel],select{width:100%;font:inherit;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--text)}
+.pin{letter-spacing:.5em;text-align:center;font-size:24px}
+button.b{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 16px;background:#E9EDF5;color:var(--text);width:100%;margin-top:10px}
+button.b.p{background:var(--accent);color:#fff}
+button.b.d{background:var(--redbg);color:var(--red)}
+button.b:disabled{opacity:.5}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.chk{display:flex;align-items:center;gap:8px;font-size:15px;margin-top:10px}
+.chk input{width:20px;height:20px}
+.msg{font-size:14px;padding:10px 12px;border-radius:10px;margin-top:10px}
+.msg.err{background:var(--redbg);color:var(--red)}
+.msg.warn{background:var(--amberbg);color:var(--amber)}
+.msg.ok{background:var(--greenbg);color:var(--green)}
+.muted{color:var(--muted);font-size:14px}
+.count{font-size:14px;color:var(--muted);margin:8px 4px}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
+.item .c{font-weight:700;font-size:15px;word-break:break-all}
+.item .m{font-size:13px;color:var(--muted);margin-top:3px}
+.tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;margin-left:6px;vertical-align:1px}
+.tag.int{background:#EEEDFE;color:#3C3489}.tag.pr{background:var(--redbg);color:var(--red)}.tag.age{background:var(--amberbg);color:var(--amber)}
+.tag.old{background:var(--redbg);color:var(--red)}
+dl{margin:0}dt{font-size:12px;color:var(--muted);font-weight:700;text-transform:uppercase;margin-top:10px}dd{margin:2px 0 0;word-break:break-word}
+.link{color:var(--accent);text-decoration:underline;cursor:pointer}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#fff;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;font:inherit;font-size:13px;font-weight:600;border:0;background:none;color:var(--muted);padding:12px 4px}
+nav button.on{color:var(--navy);box-shadow:inset 0 3px 0 var(--navy)}
+video{width:100%;border-radius:12px;background:#000;max-height:60vh}
+.bars .bar{display:flex;align-items:center;gap:8px;margin:6px 0;font-size:14px}
+.bars .bar span:first-child{width:88px;color:var(--muted)}
+.bars .bar i{display:block;height:14px;border-radius:4px;background:var(--accent)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="hTitle">Case Manager</h1>
+  <div class="sub" id="hSub">Read only</div>
+</header>
+<main>
+  <!-- first-time setup -->
+  <section class="screen" id="sSetup">
+    <div class="card">
+      <b>Set up this phone (once)</b>
+      <p class="muted">1. On the office PC: Case Manager → Settings → Phone app → <b>Show QR key</b>.<br>
+      2. Scan it here (or type the key shown under the QR).<br>3. Choose your PIN.<br>4. Load the file <code>case_register.cmdata</code> from Google Drive.</p>
+      <button class="b p" id="btnScan">Scan QR key</button>
+      <div id="scanBox" class="hidden"><video id="video" playsinline muted></video><button class="b" id="btnStopScan">Stop camera</button></div>
+      <label class="f" for="keyText">Or type the key</label>
+      <input type="text" id="keyText" placeholder="CMKEY1:…" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <div id="keyMsg"></div>
+    </div>
+    <div class="card" id="pinSetCard">
+      <b>Choose a 6-digit PIN</b>
+      <label class="f" for="pin1">PIN</label><input type="password" inputmode="numeric" maxlength="6" class="pin" id="pin1" autocomplete="new-password">
+      <label class="f" for="pin2">PIN again</label><input type="password" inputmode="numeric" maxlength="6" class="pin" id="pin2" autocomplete="new-password">
+      <label class="f" for="fileSetup">Phone file from Google Drive</label>
+      <input type="file" id="fileSetup">
+      <button class="b p" id="btnFinish">Finish setup</button>
+      <div id="setupMsg"></div>
+    </div>
+  </section>
+
+  <!-- PIN -->
+  <section class="screen" id="sPin">
+    <div class="card" style="margin-top:20px">
+      <b>Enter your PIN</b>
+      <input type="password" inputmode="numeric" maxlength="6" class="pin" id="pinIn" autocomplete="current-password" style="margin-top:12px">
+      <button class="b p" id="btnUnlock">Unlock</button>
+      <div id="pinMsg"></div>
+      <button class="b" id="btnForgot" style="margin-top:22px">Forgot PIN – set up again</button>
+    </div>
+  </section>
+
+  <!-- home -->
+  <section class="screen" id="sHome">
+    <div id="homeWarn"></div>
+    <div class="grid" id="homeStats"></div>
+    <h2>Pending by priority</h2>
+    <div class="grid" id="homePrio"></div>
+    <h2>Pending by age (days)</h2>
+    <div class="card bars" id="homeAge"></div>
+    <button class="b p" id="btnUpdate">Update data (choose newest file)</button>
+    <input type="file" id="fileUpdate" class="hidden">
+    <div id="updMsg"></div>
+  </section>
+
+  <!-- lists -->
+  <section class="screen" id="sList">
+    <div class="card">
+      <input type="text" id="q" placeholder="Search: 307, 26/P/76, adajan, photo…" autocomplete="off" spellcheck="false">
+      <label class="chk"><input type="checkbox" id="incInt"> Include internal cases</label>
+      <div class="row" style="margin-top:8px">
+        <select id="fType"></select><select id="fPrio"></select>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <select id="fYear"></select><select id="fMonth"></select>
+      </div>
+      <button class="b" id="btnReset">Reset filters</button>
+    </div>
+    <div class="count" id="count"></div>
+    <div id="list"></div>
+  </section>
+
+  <!-- case details -->
+  <section class="screen" id="sCase">
+    <div class="card" id="caseBox"></div>
+    <button class="b" id="btnBack">← Back</button>
+  </section>
+
+  <!-- more -->
+  <section class="screen" id="sMore">
+    <div class="card">
+      <b>Dropped cases</b>
+      <button class="b" id="btnDropped">Show dropped cases</button>
+    </div>
+    <div class="card">
+      <b>Change PIN</b>
+      <label class="f" for="pinOld">Current PIN</label><input type="password" inputmode="numeric" maxlength="6" class="pin" id="pinOld">
+      <label class="f" for="pinNew1">New PIN</label><input type="password" inputmode="numeric" maxlength="6" class="pin" id="pinNew1">
+      <label class="f" for="pinNew2">New PIN again</label><input type="password" inputmode="numeric" maxlength="6" class="pin" id="pinNew2">
+      <button class="b p" id="btnChangePin">Change PIN</button>
+      <div id="chMsg"></div>
+    </div>
+    <div class="card">
+      <b>About</b>
+      <p class="muted" id="about"></p>
+      <button class="b" id="btnLockNow">Lock now</button>
+      <button class="b d" id="btnWipe">Remove everything from this phone</button>
+    </div>
+  </section>
+</main>
+<nav id="nav" class="hidden">
+  <button data-go="home">Home</button><button data-go="Pending">Pending</button>
+  <button data-go="Completed">Completed</button><button data-go="more">More</button>
+</nav>
+<script src="app.js"></script>
+</body>
+</html>

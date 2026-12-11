@@ -1,0 +1,15 @@
+{
+  "name": "Case Manager (read only)",
+  "short_name": "Case Manager",
+  "description": "Read-only view of the Case Manager register, opened with your own key and PIN.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F4F6FA",
+  "theme_color": "#1F3864",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}
