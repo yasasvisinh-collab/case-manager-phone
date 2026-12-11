@@ -1,6 +1,6 @@
 // Case Manager phone app – offline support. Only the app's own files are cached; the case data is never
 // fetched from the network (it is kept, still locked, in this phone's storage).
-const CACHE = "cm-phone-v1";
+const CACHE = "cm-phone-v1.1";
 const FILES = ["./", "./index.html", "./app.js", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (e) => {

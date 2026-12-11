@@ -126,7 +126,20 @@ video{width:100%;border-radius:12px;background:#000;max-height:60vh}
       <div class="row" style="margin-top:8px">
         <select id="fYear"></select><select id="fMonth"></select>
       </div>
-      <button class="b" id="btnReset">Reset filters</button>
+      <div class="row" style="margin-top:8px">
+        <select id="fParc">
+          <option value="All">Parcels: all</option>
+          <option value="lt">Parcels less than</option>
+          <option value="eq">Parcels exactly</option>
+          <option value="gt">Parcels more than</option>
+          <option value="none">Parcels not recorded</option>
+        </select>
+        <input type="tel" id="nParc" inputmode="numeric" maxlength="3" placeholder="number" class="hidden" style="flex:0 0 90px">
+      </div>
+      <div class="row">
+        <button class="b" id="btnReset">Reset filters</button>
+        <button class="b" id="btnPdf">Export PDF</button>
+      </div>
     </div>
     <div class="count" id="count"></div>
     <div id="list"></div>

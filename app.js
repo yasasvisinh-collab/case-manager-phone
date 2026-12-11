@@ -7,7 +7,7 @@
  *   "CMD1" | 4-byte big-endian header length | header JSON | 12-byte nonce | AES-GCM(gzip(JSON)), AAD = "CMD1"+header
  */
 "use strict";
-const APP_VERSION = "1.0 (Dec 2026)";
+const APP_VERSION = "1.1 (11 Dec 2026)";
 const FORMAT = 1;
 const LOCK_AFTER_MS = 5 * 60 * 1000;
 const PBKDF2_ITER = 310000;
@@ -101,6 +101,7 @@ let HEADER = null;
 let lastActive = Date.now();
 let listStatus = "Pending";
 let back = null;
+let CURRENT = [];      // rows now on screen, in screen order (used by Export PDF)
 
 function msg(id, text, kind = "err") { $(id).innerHTML = text ? `<div class="msg ${kind}">${esc(text)}</div>` : ""; }
 function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
@@ -302,6 +303,7 @@ function matches(c, inc) {
   if (p === "Any priority" && !cats.length) return false;
   if (p === "Not priority" && cats.length) return false;
   if (p !== "All" && p !== "Any priority" && p !== "Not priority" && !cats.includes(p)) return false;
+  if (!parcelOk(c)) return false;
   if ($("fYear").value !== "All" && String(c._year) !== $("fYear").value) return false;
   if (listStatus === "Completed" && $("fMonth").value !== "All" && !(c.month || "").startsWith($("fMonth").value)) return false;
   return true;
@@ -324,8 +326,41 @@ function fillYearMonth() {
   if ([...$("fYear").options].some((o) => o.value === keepY)) $("fYear").value = keepY;
   if ([...$("fMonth").options].some((o) => o.value === keepM)) $("fMonth").value = keepM;
 }
+/* ---- parcels filter: Less than / Exactly / More than N, or Not recorded */
+function parcelsOf(c) {
+  const v = c.parcels;
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  const m = String(v ?? "").trim().match(/^(\d+)(\s*parcels?)?$/i);   // "2" or "2 parcels"
+  return m ? +m[1] : null;
+}
+function parcelRule() {          // null = no parcel filter in force
+  const mode = $("fParc").value;
+  if (mode === "All") return null;
+  if (mode === "none") return { mode, n: null, text: "Parcels not recorded" };
+  const t = $("nParc").value.trim();
+  if (!/^\d{1,3}$/.test(t)) return { mode, n: null, text: "", waiting: true };
+  const n = +t;
+  return { mode, n, text: "Parcels " + { lt: "less than", eq: "exactly", gt: "more than" }[mode] + " " + n };
+}
+function parcelOk(c) {
+  const r = parcelRule();
+  if (!r || r.waiting) return true;
+  const p = parcelsOf(c);
+  if (r.mode === "none") return p === null;
+  if (p === null) return false;
+  return r.mode === "lt" ? p < r.n : r.mode === "eq" ? p === r.n : p > r.n;
+}
+$("fParc").addEventListener("change", () => {
+  const needN = ["lt", "eq", "gt"].includes($("fParc").value);
+  $("nParc").classList.toggle("hidden", !needN);
+  if (needN) setTimeout(() => $("nParc").focus(), 50);
+  drawList();
+});
+$("nParc").addEventListener("input", () => { $("nParc").value = $("nParc").value.replace(/\D/g, ""); drawList(); });
+
 function resetFilters(redraw = true) {
   $("q").value = ""; $("incInt").checked = false;
+  $("fParc").value = "All"; $("nParc").value = ""; $("nParc").classList.add("hidden");
   ["fType", "fPrio", "fYear", "fMonth"].forEach((i) => { if ($(i).options.length) $(i).value = "All"; });
   if (redraw) drawList();
 }
@@ -344,7 +379,11 @@ function drawList() {
   const far = "9999-99-99";
   if (listStatus === "Pending") shown.sort((a, b) => (a.allotted || far).localeCompare(b.allotted || far) || String(a.case).localeCompare(String(b.case)));
   else shown.sort((a, b) => (b.submitted || "").localeCompare(a.submitted || "") || String(a.case).localeCompare(String(b.case)));
+  CURRENT = shown;
   let text = `${listStatus}: showing ${shown.length} of ${all.length}`;
+  const pr = parcelRule();
+  if (pr && pr.waiting) text += " · type the parcel number";
+  else if (pr) text += " · " + pr.text;
   const q = $("q").value.trim().toUpperCase();
   if (!inc && (TYPES.includes(q) || TYPES.includes($("fType").value))) {
     const hidden = all.filter((c) => matches(c, true)).length - shown.length;
@@ -435,5 +474,106 @@ document.querySelectorAll("nav button").forEach((b) => (b.onclick = () => {
   else if (g === "more") { setNav("more"); show("sMore"); }
   else { resetFilters(false); openList(g); }
 }));
+
+/* ---------------------------------------------------------------- Export PDF (made on the phone, no internet)
+ * Plain formal A4 list: Sr | Case number | Date allotted | Parcels.
+ * Every page: title, examiner name, generated date, filters used, total; footer with page X of Y. */
+function describeFilters() {
+  const f = [];
+  const q = $("q").value.trim(); if (q) f.push(`Search "${q}"`);
+  if ($("fType").value !== "All") f.push("Type: " + $("fType").value);
+  if ($("incInt").checked) f.push("Internal cases included");
+  if ($("fPrio").value !== "All") f.push("Priority: " + $("fPrio").value);
+  if ($("fYear").value !== "All") f.push("Year: " + $("fYear").value);
+  if (listStatus === "Completed" && $("fMonth").value !== "All") f.push("Month reported: " + $("fMonth").selectedOptions[0].textContent);
+  const pr = parcelRule(); if (pr && !pr.waiting) f.push(pr.text);
+  return f.length ? f.join("; ") : "None";
+}
+const pdfTxt = (s) => String(s ?? "").replace(/[–—]/g, "-").replace(/·/g, "|").replace(/[^\x20-\x7e]/g, "?")
+  .replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
+function wrapText(s, max) {           // split a long line at spaces so it fits the page (Helvetica 9 pt ~ 100 chars)
+  const out = []; let line = "";
+  for (const w of String(s).split(" ")) {
+    if ((line + " " + w).trim().length > max && line) { out.push(line); line = w; } else line = (line + " " + w).trim();
+  }
+  if (line) out.push(line);
+  return out;
+}
+function makePdf(rows, meta) {
+  const W = 595, H = 842, L = 50, R = 545, ROW = 17;
+  const X = { sr: L + 4, cs: L + 44, al: L + 330, pa: L + 430 };
+  const headLines = 4 + meta.filterLines.length;
+  const firstY = H - 50 - headLines * 14 - 22;                 // y of the first table row
+  const perPage = Math.max(1, Math.floor((firstY - 70) / ROW) + 1);
+  const pages = Math.max(1, Math.ceil(rows.length / perPage));
+  const streams = [];
+  for (let p = 0; p < pages; p++) {
+    const c = [];
+    const t = (x, y, size, bold, s) => c.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td (${pdfTxt(s)}) Tj ET`);
+    const line = (x1, y1, x2, y2, w = 0.6) => c.push(`${w} w ${x1} ${y1} m ${x2} ${y2} l S`);
+    let y = H - 50;
+    t(L, y, 14, true, meta.title); y -= 18;
+    t(L, y, 10, false, meta.examiner ? "Examiner: " + meta.examiner : "Examiner: -"); y -= 14;
+    t(L, y, 10, false, "Generated: " + meta.generated + "     Data as of: " + meta.dataAsOf); y -= 14;
+    meta.filterLines.forEach((fl, i) => { t(L, y, 10, false, (i ? "            " : "Filters: ") + fl); y -= 14; });
+    t(L, y, 10, true, "Total: " + rows.length + (rows.length === 1 ? " case" : " cases")); y -= 10;
+    line(L, y, R, y, 1); y -= 14;
+    t(X.sr, y, 10, true, "Sr"); t(X.cs, y, 10, true, "Case number"); t(X.al, y, 10, true, "Date allotted"); t(X.pa, y, 10, true, "Parcels");
+    y -= 6; line(L, y, R, y); y -= ROW - 6;
+    const chunk = rows.slice(p * perPage, (p + 1) * perPage);
+    chunk.forEach((r, i) => {
+      t(X.sr, y, 10, false, String(p * perPage + i + 1));
+      t(X.cs, y, 10, false, r.case);
+      t(X.al, y, 10, false, fmtD(r.allotted) || "-");
+      const pc = parcelsOf(r); t(X.pa, y, 10, false, pc === null ? "-" : String(pc));
+      line(L, y - 5, R, y - 5, 0.2); y -= ROW;
+    });
+    if (!rows.length) t(L, y, 10, false, "No cases match these filters.");
+    line(L, 50, R, 50, 0.6);
+    t(L, 38, 8, false, (meta.examiner ? meta.examiner + "  |  " : "") + "Generated " + meta.generated);
+    t(R - 60, 38, 8, false, `Page ${p + 1} of ${pages}`);
+    streams.push(c.join("\n"));
+  }
+  // assemble the PDF objects (ASCII only, so string length = byte length)
+  const objs = [];
+  objs[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+  objs[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
+  objs[4] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+  const kids = [];
+  streams.forEach((st, i) => {
+    const pg = 5 + i * 2, ct = pg + 1;
+    kids.push(`${pg} 0 R`);
+    objs[pg] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${ct} 0 R >>`;
+    objs[ct] = `<< /Length ${st.length} >>\nstream\n${st}\nendstream`;
+  });
+  objs[2] = `<< /Type /Pages /Kids [${kids.join(" ")}] /Count ${kids.length} >>`;
+  const info = objs.length;
+  objs[info] = `<< /Title (${pdfTxt(meta.title)}) /Producer (Case Manager phone app ${pdfTxt(APP_VERSION)}) >>`;
+  let out = "%PDF-1.4\n";
+  const offs = [];
+  for (let i = 1; i < objs.length; i++) { offs[i] = out.length; out += `${i} 0 obj\n${objs[i]}\nendobj\n`; }
+  const xref = out.length;
+  out += `xref\n0 ${objs.length}\n0000000000 65535 f \n` + offs.slice(1).map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("");
+  out += `trailer\n<< /Size ${objs.length} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return new Uint8Array([...out].map((ch) => ch.charCodeAt(0)));
+}
+$("btnPdf").onclick = () => {
+  if (!DATA) return;
+  const pr = parcelRule();
+  if (pr && pr.waiting) { alert("Type the parcel number first."); $("nParc").focus(); return; }
+  const now = new Date(), two = (n) => String(n).padStart(2, "0");
+  const gen = `${two(now.getDate())}-${two(now.getMonth() + 1)}-${now.getFullYear()} ${two(now.getHours())}:${two(now.getMinutes())}`;
+  const filt = describeFilters();
+  const meta = {
+    title: `Case list - ${listStatus} cases`, examiner: DATA.examiner || "", generated: gen,
+    dataAsOf: fmtD(DATA.made.slice(0, 10)) + " " + DATA.made.slice(11, 16), filterLines: wrapText(filt, 95),
+  };
+  const bytes = makePdf(CURRENT, meta);
+  const tag = pr && !pr.waiting ? "_Parcels-" + (pr.mode === "none" ? "not-recorded" : pr.mode + "-" + pr.n) : "";
+  const name = `Cases_${listStatus}${tag}_${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}.pdf`;
+  const url = URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+};
 
 start();
